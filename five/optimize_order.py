@@ -40,8 +40,10 @@ def main(p):
 
     gh_off, gh_sz = blob('.gnu.hash')
     nb, so, bs, shift = struct.unpack_from('<IIII', d, gh_off)
-    sy_off, sy_sz = blob('.hash')
-    hnb, hn = struct.unpack_from('<II', d, sy_off)
+    has_sysv = '.hash' in sec
+    if has_sysv:
+        sy_off, sy_sz = blob('.hash')
+        hnb, hn = struct.unpack_from('<II', d, sy_off)
     vs_off, vs_sz = blob('.gnu.version')
     vers = list(struct.unpack_from('<%dH' % (vs_sz // 2), d, vs_off))
 
@@ -89,18 +91,19 @@ def main(p):
     assert len(gnu) == gh_sz
     d[gh_off:gh_off + gh_sz] = gnu
 
-    hb = [0] * hnb
-    hc = [0] * hn
-    for k in range(1, hn):
-        x = 0
-        for c in fnames[k].encode():
-            x = (x * 65599 + c) & 0xffffffff
-        b = x % hnb
-        hc[k] = hb[b]
-        hb[b] = k
-    hh = struct.pack('<II', hnb, hn) + b''.join(struct.pack('<I', x) for x in hb + hc)
-    assert len(hh) == sy_sz
-    d[sy_off:sy_off + sy_sz] = hh
+    if has_sysv:
+        hb = [0] * hnb
+        hc = [0] * hn
+        for k in range(1, hn):
+            x = 0
+            for c in fnames[k].encode():
+                x = (x * 65599 + c) & 0xffffffff
+            b = x % hnb
+            hc[k] = hb[b]
+            hb[b] = k
+        hh = struct.pack('<II', hnb, hn) + b''.join(struct.pack('<I', x) for x in hb + hc)
+        assert len(hh) == sy_sz
+        d[sy_off:sy_off + sy_sz] = hh
 
     open(p, 'wb').write(d)
     print(f'{p}: 重排 {M} 个符号，重映射 {n_fix} 条重定位，重算 gnu/sysv 哈希')
