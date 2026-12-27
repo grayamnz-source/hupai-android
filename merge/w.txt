@@ -1,0 +1,1 @@
+readelf: Error: 'v1/libbd_ettf.so': No such file
