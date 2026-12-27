@@ -37,13 +37,14 @@ def elf_hash(name):
 
 
 class Symbol:
-    __slots__ = ('name', 'info', 'other', 'shndx', 'value', 'size', 'name_off', '_stub')
+    __slots__ = ('name', 'info', 'other', 'shndx', 'value', 'size', 'name_off', '_stub', '_data')
 
     def __init__(self, name, info, other, shndx, value, size, name_off=0):
         self.name, self.info, self.other = name, info, other
         self.shndx, self.value, self.size = shndx, value, size
         self.name_off = name_off
         self._stub = None
+        self._data = None
 
     @property
     def bind(self):
@@ -207,22 +208,22 @@ def merge(primary_path, secondary_path, out_path, verbose=True):
         add.append(s)
     add.sort(key=lambda s: s.name)
 
-    # 2) 新代码/数据块（桩）
+    # 2) 新代码/数据块：FUNC 独立桩（bti c; mov x0,#0; ret），OBJECT 独立零区
     block = bytearray()
-    off = 0
     stubs = {}
+    datas = {}
     for s in add:
-        if s.typ in (2, 10):  # FUNC / GNU_IFUNC -> bti c; ret
-            off = align_up(off, 8)
-            block += b'\0' * (off - len(block))
-            stubs[id(s)] = off
-            block += struct.pack('<II', 0xd503245f, 0xd65f03c0)
-            off = len(block)
-    stub_end = len(block)
-    data_off = align_up(stub_end, 16)
-    data_size = 65536  # 所有 OBJECT 符号共用的零区
-    block += b'\0' * (data_off + data_size - len(block))
-    code_sec_size = data_off + data_size
+        if s.typ in (2, 10):  # FUNC / GNU_IFUNC
+            while len(block) % 8:
+                block += b'\0'
+            stubs[id(s)] = len(block)
+            block += struct.pack('<III', 0xd503245f, 0xd2800000, 0xd65f03c0)  # bti c; mov x0,#0; ret
+        else:
+            while len(block) % 8:
+                block += b'\0'
+            datas[id(s)] = len(block)
+            block += b'\0' * align_up(max(s.size, 8), 8)
+    code_sec_size = len(block)
 
     # 3) 符号最终顺序：locals 保持原序，globals+新增按 gnu bucket 排序
     locals_ = [s for s in P.syms if s.bind == 0]
@@ -234,11 +235,9 @@ def merge(primary_path, secondary_path, out_path, verbose=True):
     new_shndx = P.e_shnum  # 新段 .bdmerge 的段索引
     for s in add:
         if s.typ in (2, 10):
-            s.value = 0  # 占位，稍后加基址
             s._stub = stubs[id(s)]
         else:
-            s._stub = None
-            s.value = data_off
+            s._data = datas[id(s)]
         s.shndx = new_shndx
     targets_sorted = sorted(targets, key=lambda s: (gnu_hash(s.name.encode()) % nbuckets))
     final = locals_ + targets_sorted
@@ -318,7 +317,7 @@ def merge(primary_path, secondary_path, out_path, verbose=True):
         if s._stub is not None:
             s.value = base_v + s._stub
         else:
-            s.value = base_v + data_off
+            s.value = base_v + s._data
 
     # 重新打包 dynsym（地址已定）
     symtab_bytes = bytearray()
