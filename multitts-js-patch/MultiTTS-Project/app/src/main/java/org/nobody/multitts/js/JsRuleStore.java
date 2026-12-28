@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 /**
  * JS 规则配置（替换 / 角色 / 背景音乐 / 音效）。
@@ -62,6 +63,52 @@ public final class JsRuleStore {
 
     public static File file(Context context) {
         return new File(context.getFilesDir(), FILE_NAME);
+    }
+
+    /** 外挂词库目录：filesDir/js/lib，支持 .json 与 .txt。 */
+    public static File libDir(Context context) {
+        return new File(new File(context.getFilesDir(), "js"), "lib");
+    }
+
+    /**
+     * 读取全部外挂词库，返回 {库名: 内容} 的 JSON。
+     *
+     * <p>.json 会解析成对象/数组；其它文件按纯文本返回，规则里用 libText("名字") 读取。
+     * 总量上限 8MB，避免一次读入过大文件拖慢启动。
+     */
+    public static String loadLibs(Context context) {
+        JSONObject result = new JSONObject();
+        File dir = libDir(context);
+        File[] files = dir.listFiles();
+        if (files == null || files.length == 0) {
+            return "{}";
+        }
+        long total = 0L;
+        for (File f : files) {
+            if (f == null || !f.isFile()) {
+                continue;
+            }
+            long size = f.length();
+            if (total + size > 8L * 1024 * 1024) {
+                android.util.Log.w("MTTSJS", "外挂词库超过 8MB，后续文件已跳过: " + f.getName());
+                break;
+            }
+            total += size;
+            String fileName = f.getName();
+            int dot = fileName.lastIndexOf('.');
+            String key = dot > 0 ? fileName.substring(0, dot) : fileName;
+            try {
+                String raw = readAll(f);
+                if (fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".json")) {
+                    result.put(key, new JSONTokener(raw).nextValue());
+                } else {
+                    result.put(key, raw);
+                }
+            } catch (Throwable error) {
+                android.util.Log.w("MTTSJS", "外挂词库读取失败: " + fileName, error);
+            }
+        }
+        return result.toString();
     }
 
     public static Config load(Context context) {

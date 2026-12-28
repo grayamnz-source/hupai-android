@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 import org.nobody.multitts.tts.role.RoleRule;
 
 /**
@@ -43,6 +44,7 @@ public final class JsPipeline {
         Context app = context.getApplicationContext();
         appContext = app;
         JsRuleStore.ensureSample(app);
+        JsEngine.setLibs(JsRuleStore.loadLibs(app));
         reload(app);
         audio = new AudioDirector(app);
     }
@@ -87,9 +89,9 @@ public final class JsPipeline {
                 continue;
             }
             try {
-                Object value = JsEngine.call(rule.script, result, null, null);
+                String value = JsEngine.callText(rule.script, result);
                 if (value != null) {
-                    result = String.valueOf(value);
+                    result = value;
                 }
             } catch (Throwable error) {
                 android.util.Log.w(TAG, "替换规则执行失败: " + rule.name, error);
@@ -172,21 +174,20 @@ public final class JsPipeline {
             if (!rule.enabled) {
                 continue;
             }
-            Object value;
-            try {
-                value = JsEngine.call(rule.script, text, null, null);
-            } catch (Throwable error) {
-                android.util.Log.w(TAG, "角色规则执行失败: " + rule.name, error);
-                continue;
-            }
+            String value = JsEngine.callJson(rule.script, text);
             if (value == null) {
                 continue;
             }
             JSONArray array;
             try {
-                array = new JSONArray(String.valueOf(value));
+                Object parsed = new JSONTokener(value).nextValue();
+                if (!(parsed instanceof JSONArray)) {
+                    android.util.Log.w(TAG, "角色规则必须返回数组: " + rule.name);
+                    continue;
+                }
+                array = (JSONArray) parsed;
             } catch (Throwable error) {
-                android.util.Log.w(TAG, "角色规则必须返回 JSON 数组: " + rule.name);
+                android.util.Log.w(TAG, "角色规则返回值无法解析: " + rule.name, error);
                 continue;
             }
             for (int i = 0; i < array.length(); i++) {
@@ -231,33 +232,36 @@ public final class JsPipeline {
                 continue;
             }
             try {
-                Object value = JsEngine.call(rule.script, text, null, null);
+                String value = JsEngine.callJson(rule.script, text);
                 if (value == null) {
                     continue;
                 }
-                if (value instanceof Boolean) {
-                    if ((Boolean) value) {
+                Object parsed;
+                try {
+                    parsed = new JSONTokener(value).nextValue();
+                } catch (Throwable ignored) {
+                    parsed = value;
+                }
+                if (parsed instanceof Boolean) {
+                    if ((Boolean) parsed) {
                         player.play(rule.file, rule.music, rule.loop, rule.volume);
                     }
-                } else if (value instanceof Number) {
-                    if (((Number) value).doubleValue() != 0d) {
+                } else if (parsed instanceof Number) {
+                    if (((Number) parsed).doubleValue() != 0d) {
                         player.play(rule.file, rule.music, rule.loop, rule.volume);
                     }
-                } else {
-                    String raw = String.valueOf(value).trim();
-                    if (raw.isEmpty() || "false".equalsIgnoreCase(raw) || "null".equalsIgnoreCase(raw)) {
-                        continue;
-                    }
-                    if (raw.startsWith("[")) {
-                        JSONArray files = new JSONArray(raw);
-                        for (int i = 0; i < files.length(); i++) {
-                            String file = files.optString(i, "");
-                            if (!file.isEmpty()) {
-                                player.play(file, rule.music, rule.loop, rule.volume);
-                            }
+                } else if (parsed instanceof JSONArray) {
+                    JSONArray files = (JSONArray) parsed;
+                    for (int i = 0; i < files.length(); i++) {
+                        String file = files.optString(i, "");
+                        if (!file.isEmpty()) {
+                            player.play(file, rule.music, rule.loop, rule.volume);
                         }
-                    } else {
-                        player.play(raw, rule.music, rule.loop, rule.volume);
+                    }
+                } else if (parsed instanceof String) {
+                    String file = ((String) parsed).trim();
+                    if (!file.isEmpty() && !"null".equalsIgnoreCase(file) && !"false".equalsIgnoreCase(file)) {
+                        player.play(file, rule.music, rule.loop, rule.volume);
                     }
                 }
             } catch (Throwable error) {

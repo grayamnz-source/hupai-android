@@ -1,43 +1,62 @@
 package org.nobody.multitts.js;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.lang.reflect.Method;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.ContextFactory;
 import org.mozilla.javascript.EvaluatorException;
-import org.mozilla.javascript.Function;
-import org.mozilla.javascript.Script;
 import org.mozilla.javascript.Scriptable;
+import org.mozilla.javascript.ScriptableObject;
 
 /**
- * 基于 deps.jar 内置 Rhino 的 JS 规则执行器。
+ * JS 规则执行器。
  *
- * <p>三种写法都支持：
+ * <p>优先使用 QuickJS（完整 ES2020：class / for-of / 展开 / 可选链 / async 语法），
+ * 未引入 QuickJS 时自动回退到内置 Rhino（ES6 子集），保证工程仍可编译运行。
+ *
+ * <p>规则写法（两种都支持，返回值按规则类型自动转换）：
  * <pre>
- *   1) 函数表达式：function (text) { return text.replace(/A/g, "B"); }
- *   2) 箭头函数：  (text) => text.replace(/A/g, "B")
- *   3) 函数体：    return text.replace(/A/g, "B");
+ *   function (text) { return text.replace(/A/g, "B"); }
+ *   return text.indexOf("雨") >= 0;
  * </pre>
  *
- * <p>沙箱：不暴露 Java 包，并限制执行步数，防止规则死循环卡住 TTS 线程。
+ * <p>外挂词库：所有 {@code filesDir/js/lib/*.json} 会以库名注入，规则里可用
+ * {@code lib("names").male} 或 {@code libText("stopwords")} 读取。
+ *
+ * <p>防卡死：每条规则在独立线程执行并限时，超时/异常只禁用该规则，不会拖住朗读线程。
  */
 public final class JsEngine {
 
+    private static final String TAG = "MTTSJS";
+    private static final long TIMEOUT_MS = 800L;
     private static final int MAX_INSTRUCTIONS = 20_000_000;
     private static final int OBSERVE_EVERY = 10_000;
     private static final Object BUDGET_KEY = new Object();
 
-    private static final Map<String, Script> CACHE = new HashMap<String, Script>();
+    private static final ExecutorService POOL = Executors.newCachedThreadPool(new ThreadFactory() {
+        private final AtomicInteger seq = new AtomicInteger();
 
-    /**
-     * deps.jar 内的 Rhino 已把 makeContext / observeInstructionCount 放宽为 public，
-     * 这里用 public 覆写，既兼容内置版本，也兼容标准 Rhino。
-     */
-    private static final ContextFactory FACTORY = new ContextFactory() {
+        @Override
+        public Thread newThread(Runnable runnable) {
+            Thread thread = new Thread(runnable, "mtts-js-" + seq.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        }
+    });
+
+    private static volatile String libsJson = "{}";
+    private static volatile boolean quickJsMissing;
+
+    private static final ContextFactory RHINO = new ContextFactory() {
         @Override
         public Context makeContext() {
             Context cx = super.makeContext();
-            // Android 不能做运行期字节码生成，必须解释执行。
             cx.setOptimizationLevel(-1);
             cx.setLanguageVersion(Context.VERSION_ES6);
             cx.setInstructionObserverThreshold(OBSERVE_EVERY);
@@ -47,100 +66,80 @@ public final class JsEngine {
         @Override
         public void observeInstructionCount(Context cx, int instructionCount) {
             Object value = cx.getThreadLocal(BUDGET_KEY);
-            if (value instanceof Budget && ((Budget) value).consume(instructionCount)) {
-                throw new EvaluatorException("JS 规则执行超过步数上限，已中止");
+            if (value instanceof long[] && (long[]) value.length > 0) {
+                long[] used = (long[]) value;
+                used[0] += instructionCount;
+                if (used[0] > MAX_INSTRUCTIONS) {
+                    throw new EvaluatorException("JS 规则执行超过步数上限，已中止");
+                }
             }
         }
     };
 
-    private static final class Budget {
-        private long used;
-
-        boolean consume(int count) {
-            used += count;
-            return used > MAX_INSTRUCTIONS;
-        }
-    }
-
     private JsEngine() {
     }
 
-    /**
-     * 执行一条规则。
-     *
-     * @param source    规则脚本
-     * @param text      第一个参数，脚本内变量名 text
-     * @param extraName 第二个参数名，可为 null
-     * @param extra     第二个参数值
-     * @return 规则返回值；null 表示脚本没有返回值
-     */
-    public static Object call(String source, String text, String extraName, Object extra) {
+    /** 设置外挂词库（JSON 对象字符串，库名 -> 内容）。 */
+    public static void setLibs(String json) {
+        libsJson = json == null || json.trim().isEmpty() ? "{}" : json;
+    }
+
+    /** 执行替换类规则，返回字符串。 */
+    public static String callText(String source, String text) {
+        Object value = call(source, text, false);
+        return value == null ? null : String.valueOf(value);
+    }
+
+    /** 执行角色/音频类规则，返回 JSON 文本（true/false/数字/字符串/数组/对象）。 */
+    public static String callJson(String source, String text) {
+        Object value = call(source, text, true);
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static Object call(final String source, final String text, final boolean json) {
         if (source == null || source.trim().isEmpty()) {
             return null;
         }
-        Script script = compile(source);
-        Context cx = FACTORY.enterContext();
+        final String code = prelude() + "\n" + buildCode(source, json);
         try {
-            Scriptable scope = cx.initSafeStandardObjects();
-            cx.putThreadLocal(BUDGET_KEY, new Budget());
-            Object fn = script.exec(cx, scope);
-            if (!(fn instanceof Function)) {
-                throw new IllegalStateException("JS 规则必须返回函数");
-            }
-            Object result = extraName == null
-                    ? ((Function) fn).call(cx, scope, scope, new Object[]{text})
-                    : ((Function) fn).call(cx, scope, scope, new Object[]{text, extra});
-            if (result == null || result == Context.getUndefinedValue()) {
-                return null;
-            }
-            Object value = Context.jsToJava(result, Object.class);
-            if (value instanceof Scriptable) {
-                // 规则返回数组/对象时统一转成 JSON 字符串，便于 Java 侧解析。
-                Object json = org.mozilla.javascript.NativeJSON.stringify(cx, scope, (Scriptable) value, null, null);
-                return json == null ? null : Context.toString(json);
-            }
-            return value;
-        } finally {
-            cx.removeThreadLocal(BUDGET_KEY);
-            Context.exit();
+            Future<Object> future = POOL.submit(new Callable<Object>() {
+                @Override
+                public Object call() throws Exception {
+                    if (!quickJsMissing) {
+                        try {
+                            return evalQuickJs(code, text);
+                        } catch (ClassNotFoundException missing) {
+                            quickJsMissing = true;
+                            android.util.Log.i(TAG, "未集成 QuickJS，回退到 Rhino");
+                        }
+                    }
+                    return evalRhino(code, text);
+                }
+            });
+            return future.get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException timeout) {
+            android.util.Log.w(TAG, "JS 规则超时（" + TIMEOUT_MS + "ms），本条规则本次跳过");
+            return null;
+        } catch (Throwable error) {
+            android.util.Log.w(TAG, "JS 规则执行失败", error);
+            return null;
         }
     }
 
-    private static Script compile(String source) {
-        synchronized (CACHE) {
-            Script cached = CACHE.get(source);
-            if (cached != null) {
-                return cached;
-            }
-        }
-        String wrapped = wrap(source);
-        Context cx = FACTORY.enterContext();
-        Script compiled;
-        try {
-            compiled = cx.compileString(wrapped, "mtts-js-rule", 1, null);
-        } finally {
-            Context.exit();
-        }
-        synchronized (CACHE) {
-            if (CACHE.size() > 512) {
-                CACHE.clear();
-            }
-            CACHE.put(source, compiled);
-        }
-        return compiled;
-    }
-
-    /** 函数体写法包装成函数；已经是函数/箭头函数则原样求值。 */
-    private static String wrap(String source) {
+    private static String buildCode(String source, boolean json) {
         String trimmed = source.trim();
         boolean expression = trimmed.startsWith("function")
                 || trimmed.startsWith("(")
-                || trimmed.startsWith("async")
                 || isArrowFunction(trimmed);
-        if (expression) {
-            return "(" + trimmed + ")";
-        }
-        return "(function (text) {\n" + source + "\n})";
+        String fn = expression ? "(" + trimmed + ")" : "(function (text) {\n" + source + "\n})";
+        String call = fn + "(text)";
+        return json ? "JSON.stringify(" + call + ")" : "String(" + call + ")";
+    }
+
+    private static String prelude() {
+        return "var MTTS_LIBS = " + libsJson + ";\n"
+                + "function lib(n){ return MTTS_LIBS[n]; }\n"
+                + "function libText(n){ var v = MTTS_LIBS[n]; return typeof v === 'string' ? v : JSON.stringify(v); }\n";
     }
 
     private static boolean isArrowFunction(String source) {
@@ -158,10 +157,54 @@ public final class JsEngine {
         return false;
     }
 
-    /** 规则变更后清理编译缓存。 */
-    public static void clearCache() {
-        synchronized (CACHE) {
-            CACHE.clear();
+    // ------------------------------------------------------------ QuickJS
+
+    private static Object evalQuickJs(String code, String text) throws Exception {
+        Class<?> type = Class.forName("app.cash.quickjs.QuickJs");
+        Object js = createQuickJs(type);
+        if (js == null) {
+            throw new IllegalStateException("QuickJs.create() 返回 null");
+        }
+        try {
+            Method set = type.getMethod("set", String.class, Object.class);
+            set.invoke(js, "text", text == null ? "" : text);
+            Method evaluate = type.getMethod("evaluate", String.class);
+            return evaluate.invoke(js, code);
+        } finally {
+            try {
+                type.getMethod("close").invoke(js);
+            } catch (Throwable ignored) {
+                // 关闭失败不影响结果。
+            }
+        }
+    }
+
+    /** QuickJs.create() 既可能是静态方法，也可能在 Companion 上。 */
+    private static Object createQuickJs(Class<?> type) throws Exception {
+        try {
+            return type.getMethod("create").invoke(null);
+        } catch (NoSuchMethodException ignored) {
+            Object companion = type.getField("Companion").get(null);
+            return companion.getClass().getMethod("create").invoke(companion);
+        }
+    }
+
+    // ------------------------------------------------------------ Rhino
+
+    private static Object evalRhino(String code, String text) {
+        Context cx = RHINO.enterContext();
+        try {
+            Scriptable scope = cx.initSafeStandardObjects();
+            cx.putThreadLocal(BUDGET_KEY, new long[1]);
+            ScriptableObject.putProperty(scope, "text", text == null ? "" : text);
+            Object value = cx.evaluateString(scope, code, "mtts-js-rule", 1, null);
+            if (value == null || value == Context.getUndefinedValue()) {
+                return null;
+            }
+            return Context.toString(value);
+        } finally {
+            cx.removeThreadLocal(BUDGET_KEY);
+            Context.exit();
         }
     }
 }

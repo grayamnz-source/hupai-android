@@ -44,6 +44,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import okio.Utf8;
 import org.nobody.multitts.db.AppDatabase;
+import org.nobody.multitts.js.EngineGate;
 import org.nobody.multitts.js.JsPipeline;
 import org.nobody.multitts.tts.speaker.Speaker;
 import org.nobody.multitts.ui.main.MainActivity;
@@ -229,6 +230,10 @@ public class TTSService extends TextToSpeechService {
         Pattern patternCompile = Pattern.compile("^[-+_a-zA-Z0-9() ]+\\d*$");
         HashMap map = new HashMap();
         for (Speaker speaker : listE) {
+            // 只保留 Microsoft 引擎声线：其余引擎的 SO 已移除，暴露入口只会导致加载失败。
+            if (!EngineGate.isAllowed(speaker)) {
+                continue;
+            }
             String str = speaker.id;
             String str2 = speaker.locale;
             if (TextUtils.isEmpty(str2)) {
@@ -312,7 +317,11 @@ public class TTSService extends TextToSpeechService {
 
     @Override // android.speech.tts.TextToSpeechService
     public final int onIsValidVoiceName(String str) {
-        return ("NOT_SET".equals(str) || Q6.b.b(str) != null) ? 0 : -1;
+        if ("NOT_SET".equals(str)) {
+            return 0;
+        }
+        Speaker speaker = Q6.b.b(str);
+        return speaker != null && EngineGate.isAllowed(speaker) ? 0 : -1;
     }
 
     @Override // android.speech.tts.TextToSpeechService
@@ -512,7 +521,15 @@ public class TTSService extends TextToSpeechService {
                     }
                 }
             } catch (Throwable th) {
-                throw th;
+                // 兜底：任何引擎/规则异常都只报错，不让进程崩溃。
+                android.util.Log.e("MTTSJS", "合成失败: " + th, th);
+                try {
+                    synthesisCallback.error(-4);
+                } catch (Throwable ignored) {
+                    // 回调已结束，忽略。
+                }
+                this.synthesising = false;
+                return;
             }
         }
         if (vVarB != null) {

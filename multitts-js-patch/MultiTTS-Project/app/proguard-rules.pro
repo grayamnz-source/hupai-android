@@ -13,3 +13,6 @@
 -dontnote **
 -keepattributes *
 -ignorewarnings
+
+# QuickJS 通过反射调用，保留类名与方法名
+-keep class app.cash.quickjs.** { *; }
