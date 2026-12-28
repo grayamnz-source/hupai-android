@@ -44,6 +44,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import okio.Utf8;
 import org.nobody.multitts.db.AppDatabase;
+import org.nobody.multitts.js.JsPipeline;
 import org.nobody.multitts.tts.speaker.Speaker;
 import org.nobody.multitts.ui.main.MainActivity;
 import o0.c;
@@ -175,9 +176,8 @@ public class TTSService extends TextToSpeechService {
         if (aVar.o) {
             startForegroundService();
         }
-        if (aVar.q) {
-            this.bgmPlayer = new f(this, this.handler);
-        }
+        // 旧背景音乐系统已移除，改为 JS 驱动的独立音轨（JsPipeline + AudioDirector）。
+        JsPipeline.get().init(this);
     }
 
     @Override // android.speech.tts.TextToSpeechService, android.app.Service
@@ -192,9 +192,7 @@ public class TTSService extends TextToSpeechService {
         }
         this.mixEngine.a();
         stopForeground(true);
-        if (this.bgmPlayer != null) {
-            this.handler.post(new G6.c(this, 4));
-        }
+        JsPipeline.get().stopAudio();
         this.handler = null;
         super.onDestroy();
     }
@@ -479,10 +477,6 @@ public class TTSService extends TextToSpeechService {
         if (this.appConfig.o) {
             updateNotification(getString(2131886460), strC);
         }
-        if (this.appConfig.q) {
-            // 原版 BGM 触发点：杀看门狗（e.b=-500）→ 首调走 k() 完整首播链，续调走 m() 保活链
-            this.handler.post(new G6.c(this, 5));
-        }
         this.synthesising = true;
         // [R8 已移除的调用] 原字符串: "onSynthesizeText: process request: "
         i iVar = this.mixEngine;
@@ -496,7 +490,11 @@ public class TTSService extends TextToSpeechService {
                     z5 = false;
                 }
                 h7.a.b("i", "original text", synthesisRequest.getCharSequenceText().toString());
-                iVar.g = N6.a.b(S6.b.c(Normalizer.normalize(synthesisRequest.getCharSequenceText(), Normalizer.Form.NFC)));
+                // JS 替换：只作用于本次送进引擎的文本，不写入数据库替换规则。
+                iVar.g = JsPipeline.get().applyReplace(
+                        S6.b.c(Normalizer.normalize(synthesisRequest.getCharSequenceText(), Normalizer.Form.NFC)));
+                // JS 背景音乐/音效：独立音轨，与人声并行，不改动朗读文本。
+                JsPipeline.get().handleAudio(synthesisRequest.getCharSequenceText().toString());
                 // [patch 2026-09-20] 接活主界面"语速"滑条(voice_speed, 50=1x)：原版该设置只写不读，
                 // 系统TTS链路语速完全由客户端 speechRate 决定(安卓 100=1x，BDeTTS 经 6.0×speed 抵消后收原始值)。
                 // 有效语速 = 客户端语速 × (voice_speed/50)。滑条=50 时行为与原版完全一致。
@@ -504,7 +502,15 @@ public class TTSService extends TextToSpeechService {
                 int effRate = Math.round(synthesisRequest.getSpeechRate() * (vs / 50.0f));
                 android.util.Log.e("MTTSPATCH", "voice_speed=" + vs + " reqRate=" + synthesisRequest.getSpeechRate() + " effRate=" + effRate);
                 iVar.f(z8, effRate, synthesisRequest.getParams().getFloat("volume", iVar.o.d), synthesisRequest.getPitch());
-                vVarB = (iVar.o.n && z5) ? iVar.b(synthesisCallback) : iVar.g(synthesisRequest.getVoiceName(), synthesisCallback);
+                // JS 角色规则：临时把 JS 命中的区间注入角色规则表，合成后立即还原。
+                Runnable restoreRoles = JsPipeline.get().applyRoleOverrides(iVar.g);
+                try {
+                    vVarB = (iVar.o.n && z5) ? iVar.b(synthesisCallback) : iVar.g(synthesisRequest.getVoiceName(), synthesisCallback);
+                } finally {
+                    if (restoreRoles != null) {
+                        restoreRoles.run();
+                    }
+                }
             } catch (Throwable th) {
                 throw th;
             }
@@ -518,9 +524,6 @@ public class TTSService extends TextToSpeechService {
             } else {
                 updateNotification(getString(2131886393), getString(2131886418));
             }
-        }
-        if (this.bgmPlayer != null && this.appConfig.q) {
-            this.handler.post(new G6.c(this, i));
         }
         this.synthesising = false;
     }

@@ -93,7 +93,13 @@ public final class JsEngine {
             if (result == null || result == Context.getUndefinedValue()) {
                 return null;
             }
-            return Context.jsToJava(result, Object.class);
+            Object value = Context.jsToJava(result, Object.class);
+            if (value instanceof Scriptable) {
+                // 规则返回数组/对象时统一转成 JSON 字符串，便于 Java 侧解析。
+                Object json = org.mozilla.javascript.NativeJSON.stringify(cx, scope, (Scriptable) value, null, null);
+                return json == null ? null : Context.toString(json);
+            }
+            return value;
         } finally {
             cx.removeThreadLocal(BUDGET_KEY);
             Context.exit();
