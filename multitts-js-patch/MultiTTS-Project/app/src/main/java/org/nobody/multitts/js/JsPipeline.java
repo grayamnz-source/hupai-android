@@ -51,7 +51,6 @@ public final class JsPipeline {
 
     public void reload(Context context) {
         config = JsRuleStore.load(context);
-        JsEngine.clearCache();
         android.util.Log.i(TAG, "JS 规则已加载: 替换=" + config.replaces.size()
                 + " 角色=" + config.roles.size() + " 音频=" + config.audio.size());
     }

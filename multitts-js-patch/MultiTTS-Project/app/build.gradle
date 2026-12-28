@@ -134,5 +134,10 @@ def ensureCaseSensitiveDir = { File dir ->
     logger.lifecycle("[CS] 已为 ${dir} 开启 NTFS 区分大小写")
 }
 tasks.withType(JavaCompile).configureEach {
-    doFirst { ensureCaseSensitiveDir(destinationDirectory.get().asFile) }
+    doFirst {
+        // fsutil 仅 Windows 需要；Linux/macOS 文件系统本身区分大小写。
+        if (System.getProperty('os.name').toLowerCase().contains('windows')) {
+            ensureCaseSensitiveDir(destinationDirectory.get().asFile)
+        }
+    }
 }

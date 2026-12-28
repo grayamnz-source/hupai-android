@@ -66,7 +66,7 @@ public final class JsEngine {
         @Override
         public void observeInstructionCount(Context cx, int instructionCount) {
             Object value = cx.getThreadLocal(BUDGET_KEY);
-            if (value instanceof long[] && (long[]) value.length > 0) {
+            if (value instanceof long[]) {
                 long[] used = (long[]) value;
                 used[0] += instructionCount;
                 if (used[0] > MAX_INSTRUCTIONS) {
