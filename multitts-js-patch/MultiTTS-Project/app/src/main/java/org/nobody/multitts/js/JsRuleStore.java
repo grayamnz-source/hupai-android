@@ -188,8 +188,60 @@ public final class JsRuleStore {
         }
     }
 
-    public static void ensureSample(Context context) {
-        File f = file(context);
+    /** 保存全部规则（原子写入：先写 .tmp 再改名）。 */
+    public static void save(Context context, Config config) {
+        try {
+            JSONObject root = new JSONObject();
+            JSONArray replaces = new JSONArray();
+            for (ReplaceRule rule : config.replaces) {
+                JSONObject o = new JSONObject();
+                o.put("id", rule.id);
+                o.put("name", rule.name);
+                o.put("enabled", rule.enabled);
+                o.put("script", rule.script);
+                replaces.put(o);
+            }
+            JSONArray roles = new JSONArray();
+            for (RoleRule rule : config.roles) {
+                JSONObject o = new JSONObject();
+                o.put("id", rule.id);
+                o.put("name", rule.name);
+                o.put("enabled", rule.enabled);
+                o.put("script", rule.script);
+                roles.put(o);
+            }
+            JSONArray audio = new JSONArray();
+            for (AudioRule rule : config.audio) {
+                JSONObject o = new JSONObject();
+                o.put("id", rule.id);
+                o.put("name", rule.name);
+                o.put("enabled", rule.enabled);
+                o.put("type", rule.music ? "music" : "sfx");
+                o.put("loop", rule.loop);
+                o.put("volume", (double) rule.volume);
+                o.put("file", rule.file);
+                o.put("script", rule.script);
+                audio.put(o);
+            }
+            root.put("replaces", replaces);
+            root.put("roles", roles);
+            root.put("audio", audio);
+
+            File tmp = new File(context.getFilesDir(), FILE_NAME + ".tmp");
+            writeAll(tmp, root.toString(2));
+            File target = file(context);
+            if (target.isFile() && !target.delete()) {
+                throw new java.io.IOException("无法替换旧规则文件");
+            }
+            if (!tmp.renameTo(target)) {
+                throw new java.io.IOException("规则文件改名失败");
+            }
+        } catch (Exception error) {
+            android.util.Log.e("MTTSJS", "保存 js_rules.json 失败", error);
+        }
+    }
+
+    public static void ensureSample(Context context) {        File f = file(context);
         if (f.isFile()) {
             return;
         }

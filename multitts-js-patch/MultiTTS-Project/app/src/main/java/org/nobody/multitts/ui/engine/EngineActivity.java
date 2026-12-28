@@ -10,14 +10,18 @@ import Y6.b;
 import Y6.j;
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 import android.view.accessibility.AccessibilityManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
 import androidx.appcompat.widget.SearchView;
 import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.common.base.Ascii;
 import org.nobody.multitts.tts.engine.Engine;
+import org.nobody.multitts.js.AudioRulesActivity;
 import org.nobody.multitts.ui.engine.EngineActivity;
 
 import o0.c;
@@ -121,7 +125,24 @@ public class EngineActivity extends h.m {
                 }
             }
         });
+        // 入口：发音与音效设置（微软引擎 / 音效 / 背景音乐 三页）
+        Button entry = new Button(this);
+        entry.setText("音效 / 背景音乐");
+        entry.setAllCaps(false);
+        FrameLayout.LayoutParams entryLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.END);
+        entryLp.setMargins(0, 0, 32, 48);
+        entry.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                startActivity(new Intent(EngineActivity.this, AudioRulesActivity.class));
+            }
+        });
+        addContentView(entry, entryLp);
+
         SearchView searchView = aVarInflate.g;
+        this.A = searchView;
         this.A = searchView;
         W6.e eVar = new W6.e(this, searchView, new e0(24));
         p pVar = new p();
