@@ -1,0 +1,69 @@
+microsoft:
+- !!org.nobody.multitts.tts.speaker.Speaker
+  avatar: null
+  code: NvHD
+  desc: null
+  extendUI: null
+  gender: 0
+  locale: zh-CN
+  name: 晓晓
+  note: null
+  param: |-
+    Microsoft Xiaoxiao (Natural HD) - Chinese (Simplified, China)
+    This model and the software may not be used or distributed in any manner except as authorized under a valid written agreement, using the reference number 2774316. The model and software are licensed and not sold, and the agreement provides limited rights to use the model and the software and Microsoft reserves all other rights. You may not work around any technical limitations in the model or the software, reverse engineer, decompile, or disassemble the model or the software; remove, minimize, block or modify any notices of Microsoft or its suppliers in the model or the software; or, share, publish, rent, or lease the model or software, or provide the model or software as a standalone solution for others to use.
+  pitch: 1.0
+  sampleRate: 24000
+  speed: 1.0
+  type: 0
+  volume: 1.0
+- !!org.nobody.multitts.tts.speaker.Speaker
+  avatar: null
+  code: NvHD
+  desc: null
+  extendUI: null
+  gender: 0
+  locale: zh-CN
+  name: 晓蓉
+  note: null
+  param: |-
+    Microsoft Xiaoxiao (Natural HD) - Chinese (Simplified, China)
+    This model and the software may not be used or distributed in any manner except as authorized under a valid written agreement, using the reference number 2774316. The model and software are licensed and not sold, and the agreement provides limited rights to use the model and the software and Microsoft reserves all other rights. You may not work around any technical limitations in the model or the software, reverse engineer, decompile, or disassemble the model or the software; remove, minimize, block or modify any notices of Microsoft or its suppliers in the model or the software; or, share, publish, rent, or lease the model or software, or provide the model or software as a standalone solution for others to use.
+  pitch: 0.85
+  sampleRate: 24000
+  speed: 1.0
+  type: 0
+  volume: 1.0
+- !!org.nobody.multitts.tts.speaker.Speaker
+  avatar: null
+  code: NanHD
+  desc: null
+  extendUI: null
+  gender: 1
+  locale: zh-CN
+  name: 云逸
+  note: null
+  param: |-
+    Microsoft Yunyi (Natural HD) - Chinese (Simplified, China)
+    This model and the software may not be used or distributed in any manner except as authorized under a valid written agreement, using the reference number 2774316. The model and software are licensed and not sold, and the agreement provides limited rights to use the model and the software and Microsoft reserves all other rights. You may not work around any technical limitations in the model or the software, reverse engineer, decompile, or disassemble the model or the software; remove, minimize, block or modify any notices of Microsoft or its suppliers in the model or the software; or, share, publish, rent, or lease the model or software, or provide the model or software as a standalone solution for others to use.
+  pitch: 1.0
+  sampleRate: 24000
+  speed: 1.05
+  type: 0
+  volume: 1.0
+- !!org.nobody.multitts.tts.speaker.Speaker
+  avatar: null
+  code: NanHD
+  desc: null
+  extendUI: null
+  gender: 1
+  locale: zh-CN
+  name: 云扬
+  note: null
+  param: |-
+    Microsoft Yunyi (Natural HD) - Chinese (Simplified, China)
+    This model and the software may not be used or distributed in any manner except as authorized under a valid written agreement, using the reference number 2774316. The model and software are licensed and not sold, and the agreement provides limited rights to use the model and the software and Microsoft reserves all other rights. You may not work around any technical limitations in the model or the software, reverse engineer, decompile, or disassemble the model or the software; remove, minimize, block or modify any notices of Microsoft or its suppliers in the model or the software; or, share, publish, rent, or lease the model or software, or provide the model or software as a standalone solution for others to use.
+  pitch: 0.85
+  sampleRate: 24000
+  speed: 1.05
+  type: 0
+  volume: 1.0
