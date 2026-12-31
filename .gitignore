@@ -60,3 +60,8 @@ fastlane/Preview.html
 fastlane/screenshots
 fastlane/test_output
 fastlane/readme.md
+
+# 本地 Android SDK / 构建工具（体积过大，不入库）
+sdk/
+apktool.jar
+apktool_*.log

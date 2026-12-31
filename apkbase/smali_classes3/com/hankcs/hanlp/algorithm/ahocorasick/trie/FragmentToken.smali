@@ -1,0 +1,35 @@
+.class public Lcom/hankcs/hanlp/algorithm/ahocorasick/trie/FragmentToken;
+.super Lcom/hankcs/hanlp/algorithm/ahocorasick/trie/Token;
+.source "SourceFile"
+
+
+# direct methods
+.method public constructor <init>(Ljava/lang/String;)V
+    .locals 0
+
+    .line 1
+    invoke-direct {p0, p1}, Lcom/hankcs/hanlp/algorithm/ahocorasick/trie/Token;-><init>(Ljava/lang/String;)V
+
+    .line 2
+    .line 3
+    .line 4
+    return-void
+.end method
+
+
+# virtual methods
+.method public getEmit()Lcom/hankcs/hanlp/algorithm/ahocorasick/trie/Emit;
+    .locals 1
+
+    const/4 v0, 0x0
+
+    return-object v0
+.end method
+
+.method public isMatch()Z
+    .locals 1
+
+    const/4 v0, 0x0
+
+    return v0
+.end method

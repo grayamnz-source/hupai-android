@@ -1,0 +1,35 @@
+.class public abstract Lcom/ttnet/org/chromium/net/o;
+.super Lcom/ttnet/org/chromium/net/e;
+.source "SourceFile"
+
+
+# static fields
+.field public static final ERROR_ADDRESS_UNREACHABLE:I = 0x9
+
+.field public static final ERROR_CONNECTION_CLOSED:I = 0x5
+
+.field public static final ERROR_CONNECTION_REFUSED:I = 0x7
+
+.field public static final ERROR_CONNECTION_RESET:I = 0x8
+
+.field public static final ERROR_CONNECTION_TIMED_OUT:I = 0x6
+
+.field public static final ERROR_HOSTNAME_NOT_RESOLVED:I = 0x1
+
+.field public static final ERROR_INTERNET_DISCONNECTED:I = 0x2
+
+.field public static final ERROR_NETWORK_CHANGED:I = 0x3
+
+.field public static final ERROR_OTHER:I = 0xb
+
+.field public static final ERROR_QUIC_PROTOCOL_FAILED:I = 0xa
+
+.field public static final ERROR_TIMED_OUT:I = 0x4
+
+
+# virtual methods
+.method public abstract getCronetInternalErrorCode()I
+.end method
+
+.method public abstract getErrorCode()I
+.end method
