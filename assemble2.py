@@ -33,12 +33,13 @@ with zipfile.ZipFile(REBUILT) as zin, zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFL
         if name.startswith("lib/") and name.endswith(".so"):
             base = name.rsplit("/", 1)[-1]
             if base in libs:
-                zout.writestr(name, libs[base], compress_type=zipfile.ZIP_DEFLATED)
+                zout.writestr(info, libs[base])
                 kept.append(base)
             else:
                 dropped += 1
             continue
-        zout.writestr(info, zin.read(name), compress_type=zipfile.ZIP_DEFLATED)
+        # 保留原条目压缩方式：resources.arsc 必须是 Stored，Android 11+ 否则拒装。
+        zout.writestr(info, zin.read(name))
     for n, data in dex:
         zout.writestr(n, data, compress_type=zipfile.ZIP_DEFLATED)
 
